@@ -9,6 +9,7 @@ export type Trip = {
   ora: string;
   vendtakimi: string;
   vende: number;
+  shofer_id: string | null;
 };
 
 export function getSql() {
@@ -24,7 +25,7 @@ export function getSql() {
 export async function lexoUdhetimet(): Promise<Trip[]> {
   const sql = getSql();
   const trips = await sql`
-    SELECT id, nisja, destinacioni, ora, vendtakimi, vende
+    SELECT id, nisja, destinacioni, ora, vendtakimi, vende, shofer_id
     FROM udhetimet
     ORDER BY id
   `;
@@ -35,7 +36,7 @@ export async function lexoUdhetimet(): Promise<Trip[]> {
 export async function getTrip(id: string): Promise<Trip | null> {
   const sql = getSql();
   const trips = await sql`
-    SELECT id, nisja, destinacioni, ora, vendtakimi, vende
+    SELECT id, nisja, destinacioni, ora, vendtakimi, vende, shofer_id
     FROM udhetimet
     WHERE id = ${id}
     LIMIT 1
