@@ -6,6 +6,7 @@ export type RequestStatus = "nepritje" | "pranuar";
 
 export type LiveState = {
   tripId: string;
+  requestId: string | null;
   availableSeats: number;
   status: RequestStatus | null;
   isOwner: boolean;
@@ -19,6 +20,7 @@ export async function readLiveState(tripId: string, profileId: string) {
       u.id AS trip_id,
       u.vende AS available_seats,
       u.shofer_id AS owner_id,
+      k.id AS request_id,
       k.status AS request_status,
       p.emri AS traveler_name
     FROM udhetimet u
@@ -36,7 +38,7 @@ export async function readLiveState(tripId: string, profileId: string) {
 
   if (row.owner_id === profileId) {
     const ownerRows = await sql`
-      SELECT k.status, p.emri AS traveler_name
+      SELECT k.id AS request_id, k.status, p.emri AS traveler_name
       FROM kerkesa_vendesh k
       LEFT JOIN profilet p ON p.github_id = k.udhetari_id
       WHERE k.udhetim_id = ${tripId}
@@ -46,6 +48,7 @@ export async function readLiveState(tripId: string, profileId: string) {
     const ownerRequest = ownerRows[0];
     return {
       tripId,
+      requestId: (ownerRequest?.request_id as string | undefined) ?? null,
       availableSeats: Number(row.available_seats),
       status: (ownerRequest?.status as RequestStatus | undefined) ?? null,
       isOwner: true,
@@ -55,6 +58,7 @@ export async function readLiveState(tripId: string, profileId: string) {
 
   return {
     tripId,
+    requestId: (row.request_id as string | undefined) ?? null,
     availableSeats: Number(row.available_seats),
     status: (row.request_status as RequestStatus | undefined) ?? null,
     isOwner: false,
@@ -87,15 +91,24 @@ export async function acceptRequest(tripId: string, ownerId: string) {
             AND u.shofer_id = ${ownerId}
             AND u.vende > 0
         )
-      RETURNING k.udhetim_id
+      RETURNING k.id AS request_id, k.udhetim_id, k.udhetari_id
+    ), decremented AS (
+      UPDATE udhetimet u
+      SET vende = vende - 1
+      FROM accepted a
+      WHERE u.id = a.udhetim_id
+        AND u.shofer_id = ${ownerId}
+        AND u.vende > 0
+      RETURNING u.id
+    ), created_notifications AS (
+      INSERT INTO njoftimet (kerkesa_id, marresi_id, lloji)
+      SELECT a.request_id, a.udhetari_id, 'pranuar'
+      FROM accepted a
+      JOIN decremented d ON d.id = a.udhetim_id
+      ON CONFLICT (kerkesa_id, lloji) DO NOTHING
+      RETURNING id
     )
-    UPDATE udhetimet u
-    SET vende = vende - 1
-    FROM accepted a
-    WHERE u.id = a.udhetim_id
-      AND u.shofer_id = ${ownerId}
-      AND u.vende > 0
-    RETURNING u.id
+    SELECT id FROM decremented
   `;
 
   return updatedTrips.length === 1;

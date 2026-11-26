@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS profilet (
 ALTER TABLE udhetimet ADD COLUMN IF NOT EXISTS shofer_id TEXT;
 
 CREATE TABLE IF NOT EXISTS kerkesa_vendesh (
+  id UUID NOT NULL DEFAULT gen_random_uuid(),
   udhetim_id TEXT NOT NULL REFERENCES udhetimet(id) ON DELETE CASCADE,
   udhetari_id TEXT NOT NULL REFERENCES profilet(github_id) ON DELETE CASCADE,
   status TEXT NOT NULL CHECK (status IN ('nepritje', 'pranuar')),
@@ -23,6 +24,25 @@ CREATE TABLE IF NOT EXISTS kerkesa_vendesh (
   perditesuar_me TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (udhetim_id, udhetari_id)
 );
+
+ALTER TABLE kerkesa_vendesh
+  ADD COLUMN IF NOT EXISTS id UUID NOT NULL DEFAULT gen_random_uuid();
+
+CREATE UNIQUE INDEX IF NOT EXISTS kerkesa_vendesh_id_idx
+  ON kerkesa_vendesh (id);
+
+CREATE TABLE IF NOT EXISTS njoftimet (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  kerkesa_id UUID NOT NULL REFERENCES kerkesa_vendesh(id) ON DELETE CASCADE,
+  marresi_id TEXT NOT NULL REFERENCES profilet(github_id) ON DELETE CASCADE,
+  lloji TEXT NOT NULL CHECK (lloji IN ('pranuar', 'refuzuar')),
+  krijuar_me TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  lexuar_me TIMESTAMPTZ,
+  UNIQUE (kerkesa_id, lloji)
+);
+
+CREATE INDEX IF NOT EXISTS njoftimet_marresi_lexuar_krijuar_idx
+  ON njoftimet (marresi_id, lexuar_me, krijuar_me DESC);
 
 INSERT INTO udhetimet (id, nisja, destinacioni, ora, vendtakimi, vende)
 VALUES ('2', 'Ferizaj', 'AAB', '08:15', 'Stacioni kryesor', 2)
