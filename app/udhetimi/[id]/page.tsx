@@ -4,6 +4,7 @@ import TripDetails from "@/components/TripDetails";
 import { getTrip } from "@/lib/trips";
 import { getFavoriteSummary } from "@/lib/favorites";
 import { profiliIm } from "@/lib/lejet";
+import { readLiveState, type LiveState } from "@/lib/requests";
 
 export const dynamic = "force-dynamic";
 
@@ -13,13 +14,19 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
   let favorite = { isFavorite: false, count: 0 };
   let signedIn = false;
   let databaseError = false;
+  let initialLive: LiveState | null = null;
+  let role: "udhetar" | "shofer" | null = null;
 
   try {
     trip = await getTrip(id);
     if (trip) {
       const profile = await profiliIm();
       signedIn = Boolean(profile);
-      if (profile) favorite = await getFavoriteSummary(profile.id, trip.id);
+      if (profile) {
+        role = profile.roli;
+        favorite = await getFavoriteSummary(profile.id, trip.id);
+        initialLive = await readLiveState(trip.id, profile.id);
+      }
     }
   } catch (error) {
     console.error("Detajet ose preferimet e udhëtimit nuk mund të ngarkoheshin.", error);
@@ -51,6 +58,8 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
               signedIn={signedIn}
               initialFavorite={favorite}
               showFailureTest={process.env.NODE_ENV === "development"}
+              initialLive={initialLive}
+              role={role}
             />
           </>
         ) : (

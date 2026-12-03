@@ -1,6 +1,10 @@
 import Link from "next/link";
+import NotificationCenter from "@/components/NotificationCenter";
+import { profiliIm } from "@/lib/lejet";
 
-export default function TopBar() {
+export default async function TopBar() {
+  const profile = await profiliIm().catch(() => null);
+
   return (
     <header className="topbar">
       <Link className="brand" href="/" aria-label="RideShare, faqja kryesore">
@@ -13,7 +17,10 @@ export default function TopBar() {
         </span>
         <span>RideShare</span>
       </Link>
-      <span className="topbar-label">Udhëtime për në AAB</span>
+      <div className="topbar-actions">
+        <span className="topbar-label">Udhëtime për në AAB</span>
+        {profile && <NotificationCenter />}
+      </div>
     </header>
   );
 }

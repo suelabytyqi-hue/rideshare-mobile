@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Trip } from "@/lib/trips";
+import type { LiveState } from "@/lib/requests";
 import type { FavoriteSummary } from "@/lib/favorites";
 import MeetingPoint from "@/components/MeetingPoint";
 
@@ -45,15 +46,21 @@ export default function TripDetails({
   signedIn,
   initialFavorite,
   showFailureTest,
+  initialLive,
+  role,
 }: {
   trip: Trip;
   signedIn: boolean;
   initialFavorite: FavoriteSummary;
   showFailureTest: boolean;
+  initialLive: LiveState | null;
+  role: "udhetar" | "shofer" | null;
 }) {
-  const [requestStatus, setRequestStatus] = useState<"not-requested" | "pending" | "confirmed" | "rejected">("not-requested");
+  const [live, setLive] = useState<LiveState | null>(initialLive);
+  const [offline, setOffline] = useState(false);
   const [requestError, setRequestError] = useState<string | null>(null);
   const [requesting, setRequesting] = useState(false);
+  const pollingRef = useRef(false);
   const [favorite, setFavorite] = useState(initialFavorite);
   const [favoriteStatus, setFavoriteStatus] = useState<FavoriteStatus>(
     initialFavorite.isFavorite ? "saved" : "idle",
@@ -61,14 +68,55 @@ export default function TripDetails({
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
   const [simulateFavoriteFailure, setSimulateFavoriteFailure] = useState(false);
 
+  useEffect(() => {
+    if (!signedIn) return;
+    let stopped = false;
+
+    async function refreshLive() {
+      if (pollingRef.current || stopped) return;
+      pollingRef.current = true;
+      try {
+        const response = await fetch(`/api/udhetimet/${encodeURIComponent(trip.id)}/gjendja`, {
+          cache: "no-store",
+        });
+        if (!response.ok) throw new Error("Leximi i gjendjes dështoi.");
+        const result: unknown = await response.json();
+        if (
+          typeof result !== "object" ||
+          result === null ||
+          !("state" in result)
+        ) throw new Error("Përgjigjja e gjendjes nuk është e vlefshme.");
+        setLive(result.state as LiveState);
+        setOffline(false);
+      } catch (error) {
+        if (!stopped) {
+          console.error("Sinkronizimi i gjendjes dështoi.", error);
+          setOffline(true);
+        }
+      } finally {
+        pollingRef.current = false;
+      }
+    }
+
+    void refreshLive();
+    const timer = window.setInterval(() => void refreshLive(), 5000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [signedIn, trip.id]);
+
   async function requestSeat() {
+    if (offline) return;
     setRequestError(null);
     setRequesting(true);
 
     try {
-      const response = await fetch(`/api/udhetimet/${encodeURIComponent(trip.id)}/rezervim`, {
+      const response = await fetch(`/api/udhetimet/${encodeURIComponent(trip.id)}/gjendja`, {
         method: "POST",
         cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "kerkese" }),
       });
       const result: unknown = await response.json();
 
@@ -83,7 +131,10 @@ export default function TripDetails({
         throw new Error(message);
       }
 
-      setRequestStatus("pending");
+      if (typeof result === "object" && result !== null && "state" in result) {
+        setLive(result.state as LiveState);
+        setOffline(false);
+      }
     } catch (error) {
       console.error("Kërkesa për vend nuk mund të kontrollohej.", error);
       setRequestError(
@@ -91,6 +142,40 @@ export default function TripDetails({
           ? error.message
           : "Kërkesa për vend nuk mund të kontrollohej. Provo përsëri.",
       );
+    } finally {
+      setRequesting(false);
+    }
+  }
+
+  async function acceptRequest() {
+    if (offline || requesting) return;
+    setRequestError(null);
+    setRequesting(true);
+    try {
+      const response = await fetch(`/api/udhetimet/${encodeURIComponent(trip.id)}/gjendja`, {
+        method: "POST",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "prano" }),
+      });
+      const result: unknown = await response.json();
+      if (!response.ok) {
+        const message =
+          typeof result === "object" &&
+          result !== null &&
+          "error" in result &&
+          typeof result.error === "string"
+            ? result.error
+            : "Pranimi nuk mund të kryhej.";
+        throw new Error(message);
+      }
+      if (typeof result === "object" && result !== null && "state" in result) {
+        setLive(result.state as LiveState);
+        setOffline(false);
+      }
+    } catch (error) {
+      console.error("Pranimi i kërkesës dështoi.", error);
+      setRequestError(error instanceof Error ? error.message : "Pranimi nuk mund të kryhej.");
     } finally {
       setRequesting(false);
     }
@@ -177,7 +262,7 @@ export default function TripDetails({
       </div>
 
       <div className="trip-facts">
-        <div className="fact"><span className="fact-label">Vendet e lira</span><span className="fact-value">{trip.vende} vende</span></div>
+        <div className="fact"><span className="fact-label">Vendet e lira</span><span className="fact-value">{live?.availableSeats ?? trip.vende} vende</span></div>
         <div className="fact"><span className="fact-label">Ora e nisjes</span><span className="fact-value">{trip.ora}</span></div>
       </div>
 
@@ -234,35 +319,36 @@ export default function TripDetails({
         )}
       </section>
 
-      {trip.vende <= 0 ? (
+      {offline && (
+        <div className="pending-panel" role="alert" aria-live="assertive">
+          <h2>Po rilidhemi · të dhënat mund të jenë të vjetra</h2>
+          <p>Veprimet që kërkojnë rrjet janë të bllokuara.</p>
+        </div>
+      )}
+      {(live?.availableSeats ?? trip.vende) <= 0 ? (
         <div className="pending-panel" role="status" aria-live="polite">
           <div className="pending-clock"><PendingClock /></div>
           <h2>Nuk ka vende të lira</h2>
-          <p>Kërkesa për vend nuk është aktive për këtë udhëtim. Asnjë kërkesë nuk u dërgua.</p>
+          <p>Kërkesa për vend nuk është më aktive për këtë udhëtim.</p>
         </div>
-      ) : requestStatus !== "not-requested" ? (
+      ) : live?.status ? (
         <div className="pending-panel" role="status" aria-live="polite">
           <div className="pending-clock"><PendingClock /></div>
-          <h2>{requestStatus === "pending" ? "Kërkesa në pritje" : requestStatus === "confirmed" ? "Vendi u konfirmua" : "Kërkesa u refuzua"}</h2>
+          <h2>{live.status === "nepritje" ? "Kërkesa në pritje" : "Vendi u konfirmua"}</h2>
           <p>
-            {requestStatus === "pending"
-              ? "Kërkesa jote u dërgua në këtë simulim. Provo përgjigjen e shoferit më poshtë."
-              : requestStatus === "confirmed"
-                ? "Shoferi e konfirmoi vendin në këtë simulim."
-                : "Shoferi e refuzoi kërkesën në këtë simulim."}
+            {live.status === "nepritje"
+              ? "Kërkesa u ruajt në server dhe gjendja përditësohet automatikisht."
+              : "Shoferi e konfirmoi vendin dhe vendi u ul në server."}
           </p>
-          <span className={`pending-status ${requestStatus === "rejected" ? "rejected-status" : requestStatus === "confirmed" ? "confirmed-status" : ""}`}>
-            <i /> Simulim: {requestStatus === "pending" ? "Në pritje" : requestStatus === "confirmed" ? "E konfirmuar" : "E refuzuar"}
+          <span className={`pending-status ${live.status === "pranuar" ? "confirmed-status" : ""}`}>
+            <i /> {live.status === "nepritje" ? "Në pritje" : "E konfirmuar"}
           </span>
-          {requestStatus === "pending" && (
-            <div className="driver-response" aria-label="Simulo përgjigjen e shoferit">
-              <p>Si shofer/e, zgjidh një përgjigje:</p>
+          {live.status === "nepritje" && live.isOwner && (
+            <div className="driver-response" aria-label="Pranimi i kërkesës">
+              <p>{live.travelerName ? `${live.travelerName} kërkon një vend.` : "Ka një kërkesë për vend."}</p>
               <div className="driver-response-actions">
-                <button type="button" className="response-button confirm-button" onClick={() => setRequestStatus("confirmed")}>
-                  Konfirmo vendin
-                </button>
-                <button type="button" className="response-button reject-button" onClick={() => setRequestStatus("rejected")}>
-                  Refuzo kërkesën
+                <button type="button" className="response-button confirm-button" onClick={acceptRequest} disabled={requesting || offline}>
+                  {requesting ? "Po ruhet…" : "Prano kërkesën"}
                 </button>
               </div>
             </div>
@@ -272,16 +358,16 @@ export default function TripDetails({
         <>
           <div className="info-list">
             <div className="info-item"><span className="info-check">✓</span><span>Informacioni i udhëtimit lexohet nga databaza.</span></div>
-            <div className="info-item"><span className="info-check">✓</span><span>Kërkesa për vend mbetet simulim lokal dhe nuk dërgohet te shoferi.</span></div>
+            <div className="info-item"><span className="info-check">✓</span><span>Kërkesa dhe vendet ruhen në Neon.</span></div>
           </div>
-          <button className="request-button" type="button" onClick={requestSeat} disabled={requesting}>
+          <button className="request-button" type="button" onClick={role === "shofer" ? undefined : requestSeat} disabled={requesting || offline || role === "shofer"}>
             {requesting ? "Duke kontrolluar..." : <>Kërko një vend <span aria-hidden="true">→</span></>}
           </button>
           {requestError && <p role="alert">{requestError}</p>}
-          <p className="request-hint">Kërkesa shfaqet vetëm këtu dhe humbet kur rifreskon faqen.</p>
+          <p className="request-hint">Përditësim automatik çdo 5 sekonda.</p>
         </>
       )}
-      <p className="simulation-note">Të dhënat e udhëtimit ngarkohen nga databaza. Kërkesa, përgjigjja e shoferit dhe pagesa janë ende vetëm simulim.</p>
+      <p className="simulation-note">Gjendja lexohet nga serveri; vendet dhe statusi ruhen në databazë.</p>
     </section>
   );
 }
