@@ -8,6 +8,13 @@ function noStore() {
   return { "Cache-Control": "no-store" };
 }
 
+const requestIdPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -45,7 +52,11 @@ export async function POST(
       return Response.json({ error: "Udhëtimi nuk u gjet." }, { status: 404, headers: noStore() });
     }
 
-    const body = await request.json().catch(() => null) as { action?: string } | null;
+    const body: unknown = await request.json().catch(() => null);
+    if (!isRecord(body)) {
+      return Response.json({ error: "Trupi i kërkesës nuk është i vlefshëm." }, { status: 400, headers: noStore() });
+    }
+
     if (body?.action === "kerkese") {
       if (profile.roli === "shofer") {
         return Response.json({ error: "Vetëm udhëtari mund të dërgojë kërkesë." }, { status: 403, headers: noStore() });
@@ -55,13 +66,16 @@ export async function POST(
     }
 
     if (body?.action === "prano") {
+      if (typeof body.requestId !== "string" || !requestIdPattern.test(body.requestId)) {
+        return Response.json({ error: "ID-ja e kërkesës nuk është e vlefshme." }, { status: 400, headers: noStore() });
+      }
       if (profile.roli !== "shofer" || trip.shofer_id !== profile.id) {
         return Response.json({ error: "Vetëm shoferi pronar mund të pranojë kërkesën." }, { status: 403, headers: noStore() });
       }
-      const accepted = await acceptRequest(id, profile.id);
+      const accepted = await acceptRequest(id, body.requestId, profile.id);
       if (!accepted) {
         return Response.json(
-          { error: "Kërkesa nuk është në pritje ose nuk ka vende të lira." },
+          { error: "Kërkesa nuk është më në pritje ose nuk ka vende të lira." },
           { status: 409, headers: noStore() },
         );
       }

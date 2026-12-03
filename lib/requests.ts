@@ -4,6 +4,12 @@ import { getSql } from "./trips";
 
 export type RequestStatus = "nepritje" | "pranuar";
 
+export type LiveRequest = {
+  requestId: string;
+  status: RequestStatus;
+  travelerName: string | null;
+};
+
 export type LiveState = {
   tripId: string;
   requestId: string | null;
@@ -11,6 +17,7 @@ export type LiveState = {
   status: RequestStatus | null;
   isOwner: boolean;
   travelerName: string | null;
+  requests: LiveRequest[];
 };
 
 export async function readLiveState(tripId: string, profileId: string) {
@@ -42,27 +49,35 @@ export async function readLiveState(tripId: string, profileId: string) {
       FROM kerkesa_vendesh k
       LEFT JOIN profilet p ON p.github_id = k.udhetari_id
       WHERE k.udhetim_id = ${tripId}
-      ORDER BY k.perditesuar_me DESC
-      LIMIT 1
+      ORDER BY (k.status = 'nepritje') DESC, k.krijuar_me DESC
     `;
-    const ownerRequest = ownerRows[0];
+    const requests = ownerRows.map((request) => ({
+      requestId: request.request_id as string,
+      status: request.status as RequestStatus,
+      travelerName: (request.traveler_name as string | undefined) ?? null,
+    }));
+    const ownerRequest = requests[0];
     return {
       tripId,
-      requestId: (ownerRequest?.request_id as string | undefined) ?? null,
+      requestId: ownerRequest?.requestId ?? null,
       availableSeats: Number(row.available_seats),
-      status: (ownerRequest?.status as RequestStatus | undefined) ?? null,
+      status: ownerRequest?.status ?? null,
       isOwner: true,
-      travelerName: (ownerRequest?.traveler_name as string | undefined) ?? null,
+      travelerName: ownerRequest?.travelerName ?? null,
+      requests,
     } satisfies LiveState;
   }
 
+  const requestId = (row.request_id as string | undefined) ?? null;
+  const status = (row.request_status as RequestStatus | undefined) ?? null;
   return {
     tripId,
-    requestId: (row.request_id as string | undefined) ?? null,
+    requestId,
     availableSeats: Number(row.available_seats),
-    status: (row.request_status as RequestStatus | undefined) ?? null,
+    status,
     isOwner: false,
     travelerName: null,
+    requests: requestId && status ? [{ requestId, status, travelerName: null }] : [],
   } satisfies LiveState;
 }
 
@@ -76,29 +91,29 @@ export async function createRequest(tripId: string, travelerId: string) {
   return readLiveState(tripId, travelerId);
 }
 
-export async function acceptRequest(tripId: string, ownerId: string) {
+export async function acceptRequest(tripId: string, requestId: string, ownerId: string) {
   const sql = getSql();
   const updatedTrips = await sql`
-    WITH accepted AS (
+    WITH locked_trip AS MATERIALIZED (
+      SELECT u.id
+      FROM udhetimet u
+      WHERE u.id = ${tripId}
+        AND u.shofer_id = ${ownerId}
+        AND u.vende > 0
+      FOR UPDATE
+    ), accepted AS (
       UPDATE kerkesa_vendesh k
       SET status = 'pranuar', perditesuar_me = NOW()
-      WHERE k.udhetim_id = ${tripId}
+      FROM locked_trip t
+      WHERE k.id = ${requestId}
+        AND k.udhetim_id = t.id
         AND k.status = 'nepritje'
-        AND EXISTS (
-          SELECT 1
-          FROM udhetimet u
-          WHERE u.id = k.udhetim_id
-            AND u.shofer_id = ${ownerId}
-            AND u.vende > 0
-        )
       RETURNING k.id AS request_id, k.udhetim_id, k.udhetari_id
     ), decremented AS (
       UPDATE udhetimet u
       SET vende = vende - 1
       FROM accepted a
       WHERE u.id = a.udhetim_id
-        AND u.shofer_id = ${ownerId}
-        AND u.vende > 0
       RETURNING u.id
     ), created_notifications AS (
       INSERT INTO njoftimet (kerkesa_id, marresi_id, lloji)
@@ -108,7 +123,8 @@ export async function acceptRequest(tripId: string, ownerId: string) {
       ON CONFLICT (kerkesa_id, lloji) DO NOTHING
       RETURNING id
     )
-    SELECT id FROM decremented
+    SELECT d.id FROM decremented d
+    JOIN accepted a ON a.udhetim_id = d.id
   `;
 
   return updatedTrips.length === 1;

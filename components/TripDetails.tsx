@@ -147,7 +147,7 @@ export default function TripDetails({
     }
   }
 
-  async function acceptRequest() {
+  async function acceptRequest(requestId: string) {
     if (offline || requesting) return;
     setRequestError(null);
     setRequesting(true);
@@ -156,7 +156,7 @@ export default function TripDetails({
         method: "POST",
         cache: "no-store",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "prano" }),
+        body: JSON.stringify({ action: "prano", requestId }),
       });
       const result: unknown = await response.json();
       if (!response.ok) {
@@ -325,11 +325,46 @@ export default function TripDetails({
           <p>Veprimet që kërkojnë rrjet janë të bllokuara.</p>
         </div>
       )}
-      {(live?.availableSeats ?? trip.vende) <= 0 ? (
+      {live?.isOwner ? (
+        <div className="pending-panel" role="status" aria-live="polite">
+          <h2>Kërkesat për vend</h2>
+          {live.requests.length === 0 ? (
+            <p>Nuk ka kërkesa për këtë udhëtim.</p>
+          ) : live.requests.map((request) => (
+            <div className="driver-response" key={request.requestId}>
+              <p>
+                {request.travelerName ?? "Udhëtari"} ·{" "}
+                {request.status === "nepritje" ? "Në pritje" : "E pranuar"}
+              </p>
+              {request.status === "nepritje" && (
+                <div className="driver-response-actions">
+                  <button
+                    type="button"
+                    className="response-button confirm-button"
+                    onClick={() => acceptRequest(request.requestId)}
+                    disabled={requesting || offline || live.availableSeats <= 0}
+                  >
+                    {requesting
+                      ? "Po ruhet…"
+                      : live.availableSeats <= 0
+                        ? "Nuk ka vende të lira"
+                        : "Prano kërkesën"}
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+          {requestError && <p role="alert">{requestError}</p>}
+        </div>
+      ) : (live?.availableSeats ?? trip.vende) <= 0 && live?.status !== "pranuar" ? (
         <div className="pending-panel" role="status" aria-live="polite">
           <div className="pending-clock"><PendingClock /></div>
           <h2>Nuk ka vende të lira</h2>
-          <p>Kërkesa për vend nuk është më aktive për këtë udhëtim.</p>
+          <p>
+            {live?.status === "nepritje"
+              ? "Kërkesa jote mbetet në pritje; vendi nuk është konfirmuar."
+              : "Kërkesa për vend nuk është më aktive për këtë udhëtim."}
+          </p>
         </div>
       ) : live?.status ? (
         <div className="pending-panel" role="status" aria-live="polite">
@@ -343,16 +378,7 @@ export default function TripDetails({
           <span className={`pending-status ${live.status === "pranuar" ? "confirmed-status" : ""}`}>
             <i /> {live.status === "nepritje" ? "Në pritje" : "E konfirmuar"}
           </span>
-          {live.status === "nepritje" && live.isOwner && (
-            <div className="driver-response" aria-label="Pranimi i kërkesës">
-              <p>{live.travelerName ? `${live.travelerName} kërkon një vend.` : "Ka një kërkesë për vend."}</p>
-              <div className="driver-response-actions">
-                <button type="button" className="response-button confirm-button" onClick={acceptRequest} disabled={requesting || offline}>
-                  {requesting ? "Po ruhet…" : "Prano kërkesën"}
-                </button>
-              </div>
-            </div>
-          )}
+          {requestError && <p role="alert">{requestError}</p>}
         </div>
       ) : (
         <>
