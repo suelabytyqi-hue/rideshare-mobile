@@ -22,7 +22,7 @@ Problemi që u demonstrua: dy orë dhe rrjedha reale të ndryshme mund të krijo
 
 **Rezultati i pritur:** studenti shikon që kërkesa nuk pranohet kur nuk ka vende dhe rrjedha nuk e ul numrin e vendeve nën zero.
 
-**Çfarë ndodhi realisht:** nuk e kalova demo reale të botuar në këtë seancë. Nuk është repository Git ose Node.js i disponueshëm në kabinë, prandaj nuk mund të nisja ose të publikova aplikacionin. Logjika dhe testet ekzistuese janë ekzaminuar nga kodi, por ekzekutimi i tyre nuk u konfirmua në këtë sesion.
+**Çfarë ndodhi realisht:** Node.js 20.20.2 dhe npm 10.8.2 u instaluan dhe u konfiguruan. `npm ci`, `npm test`, `npm run lint` dhe `npm run build` u ekzekutuan; të 3 testet kaluan, lint-i nuk dha gabime dhe build-i Next.js u përfundua me sukses. Nuk e kalova ende demo reale të botuar dhe provën publike me dy sesione.
 
 ### Prova 2: Mund të shpjegoj kontributin tim pa lexuar kodin e AI-së.
 
@@ -53,22 +53,22 @@ Problemi që u demonstrua: dy orë dhe rrjedha reale të ndryshme mund të krijo
 - Raporti i Java 15: [java-15.md](./java-15.md)
 - Udëzimet e demon: [demo-java-15.md](./demo-java-15.md)
 - Demoja publike: **Nuk u publikua në këtë seancë.**
-- Linku i repository-t: **PLOTËSO pas publikimit të repository-t GitHub.**
+- Linku i repository-t: https://github.com/suelabytyqi-hue/rideshare-mobile
 
 ## Vendimi teknik dhe përmirësimi i mëtejshëm
 
 Vendimi teknik që zgjodha ishte izolimi i rregullave të pranimit në `evaluateRequestAcceptance`, në vend që të mbeteshin vetëm brenda rrugës API. Përfitimi aktual është që i njëjti funksion mund të testohet në mënyrë të automatizuar dhe të përdoret nga API-ja, duke reduktuar divergjencën mes pritshmërisë së testit dhe sjelljes reale.
 
-Përmirësimi i ardhshëm është të çelësohet baza reale dhe të shtohen masa të njëkohshme në rrugën API: kontrolli i autorizimit, gjendja dhe ulja e vendeve duhet të bëhen atomikisht në të njëjtën transaksion të databazës. Tani [lib/requestAcceptance.mjs](./lib/requestAcceptance.mjs) dhe testet janë një bazë e dobishme, por nuk provojnë vetë dy kthime të njëkohshme nga dy sesione të ndryshme. Duhet gjithashtu Node.js i përputhshëm (20/22), `.env.local`, Neon i veçantë me të dhëna fiktive, Vercel/GitHub dhe dy sesione.
+Përmirësimi i ardhshëm është të çelësohet baza reale dhe të shtohen masa të njëkohshme në rrugën API: kontrolli i autorizimit, gjendja dhe ulja e vendeve duhet të bëhen atomikisht në të njëjtën transaksion të databazës. Tani [lib/requestAcceptance.mjs](./lib/requestAcceptance.mjs) dhe testet janë një bazë e dobishme, por nuk provojnë vetë dy kthime të njëkohshme nga dy sesione të ndryshme. Mjedisi Node.js 20 tani është i disponueshëm; mbeten `.env.local`, Neon i veçantë me të dhëna fiktive, Vercel/GitHub dhe dy sesione.
 
 ## Çfarë mbetet për përmirësim
 
-- Nuk u krijua/provua repository Git në këtë dosje pune.
-- Node.js nuk është i disponueshëm në kabinë, prandaj `npm test`, lint-i dhe build-i nuk u ekzekutuan.
+- Repository dhe push-i në GitHub u kryen.
+- Node.js 20.20.2 u instalua; `npm ci`, `npm test`, lint-i dhe build-i u ekzekutuan.
 - Demoja publike dhe prova me dy sesione/telefona nuk u kryen.
-- Mungojnë një adresë e botuar dhe një lidhje reale repository.
-- Hapi i ardhshëm: përdor Node 20/22, ekzekuto `npm ci`, `npm test`, `npm run lint`, `npm run build`, vendos mjedisin lokal dhe Neon, provo dy sesione dhe publiko në Vercel/GitHub.
+- Mungon një adresë e botuar; repository-ja GitHub është https://github.com/suelabytyqi-hue/rideshare-mobile.
+- Hapi i ardhshëm: vendos mjedisin lokal dhe Neon, provo dy sesione dhe publiko në Vercel/GitHub.
 
 ## Ndihma nga AI (Artificial Intelligence – inteligjencë artificiale)
 
-Përdora Copilot për të lexuar strukturën e projektit, për të krahasuar punën e Java 14 dhe për të hartuar raportin Java 15 nga korniza dhe kodi ekzistues. Verifikova vetë pretendimet kundrejt skedarëve të lexuar dhe nuk e paraqes si të kryer as `npm test`, as build-in, as publikimin, as provën me koleg. Çdo rezultat i pavërtetuar është shënuar si i paplotësuar.
+Përdora Copilot për të lexuar strukturën e projektit, për të krahasuar punën e Java 14 dhe për të hartuar raportin Java 15 nga korniza dhe kodi ekzistues. Verifikova vetë rezultatet e ekzekutimit: Node.js 20.20.2, npm 10.8.2, 3/3 teste kaluan, lint-i kaloi dhe Next.js build-i kaloi. Nuk e paraqes si të kryer publikimin dhe provën me koleg. Çdo rezultat i pavërtetuar është shënuar si i paplotësuar.
